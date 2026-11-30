@@ -48,10 +48,13 @@ describe('i18n boundary', () => {
   test('sidepanel and settings surfaces import the shared i18n seam', () => {
     const surfaces = [
       'sidepanel/Sidepanel.tsx',
+      'sidepanel/SidepanelFilters.tsx',
+      'sidepanel/FlaggedCommentCard.tsx',
       'settings/SettingsPage.tsx',
       'settings/SettingsPopup.tsx',
       'settings/SettingsGuide.tsx',
       'settings/ModelManager.tsx',
+      'settings/ModelCard.tsx',
       'settings/TestCommentPreview.tsx',
     ];
     for (const file of surfaces) {

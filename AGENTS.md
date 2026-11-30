@@ -56,8 +56,7 @@ tests/             # Vitest suites mirroring src/ (unit/*.test.ts + *.test.tsx)
 Strict, functional, and modular. Follow these or your change will be rejected.
 
 - **Small files < 300 LOC.** Refactor anything that grows past ~300 lines into
-  focused modules. Current offenders to keep an eye on: `src/content/ui/commentUi.ts`
-  (~460 LOC) and `tests/unit/commentUi.test.ts` (~460 LOC).
+  focused modules.
 - **Strict typing is the norm.** Give every function/parameter an explicit return
   type and never introduce implicit `any`. Prefer `unknown` over `any` when you
   cannot type a DOM/transformer boundary. (Note: `tsconfig.json` currently has
