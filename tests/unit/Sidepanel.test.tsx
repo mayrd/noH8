@@ -337,3 +337,57 @@ describe('Sidepanel report flow (L2)', () => {
     });
   });
 });
+
+describe('Sidepanel search, platform filter & bulk dismiss', () => {
+  test('filters by search query and platform dropdown, and bulk-dismisses shown comments', async () => {
+    const ytComment: FlaggedComment = {
+      ...sampleComment,
+      id: 'yt-1',
+      commentId: 'c-yt',
+      platform: 'youtube',
+      author: 'AliceYT',
+      text: 'YouTube toxic remark',
+    };
+    const igComment: FlaggedComment = {
+      ...sampleComment,
+      id: 'ig-1',
+      commentId: 'c-ig',
+      platform: 'instagram',
+      author: 'BobIG',
+      text: 'Instagram rude message',
+    };
+    setupMockChrome(undefined, [ytComment, igComment]);
+    useFlagStore.setState({
+      comments: [ytComment, igComment],
+      activeUrl: sampleComment.url,
+      activeTabId: 101,
+      filterIssue: 'all',
+      sortBy: 'newest',
+    });
+    const user = userEvent.setup();
+
+    render(<Sidepanel />);
+    expect(await screen.findByText('AliceYT')).toBeInTheDocument();
+    expect(screen.getByText('BobIG')).toBeInTheDocument();
+
+    // Search narrows to matching author/text.
+    const search = screen.getByRole('searchbox', { name: /search flagged comments/i });
+    await user.type(search, 'BobIG');
+    expect(screen.queryByText('AliceYT')).not.toBeInTheDocument();
+    expect(screen.getByText('BobIG')).toBeInTheDocument();
+    await user.clear(search);
+
+    // Platform select narrows to YouTube only.
+    const platformSelect = screen.getByRole('combobox', { name: /filter by platform/i });
+    await user.selectOptions(platformSelect, 'youtube');
+    expect(screen.getByText('AliceYT')).toBeInTheDocument();
+    expect(screen.queryByText('BobIG')).not.toBeInTheDocument();
+    await user.selectOptions(platformSelect, 'all');
+
+    // Bulk "Dismiss shown (2)" dismisses both visible comments.
+    await user.click(screen.getByTestId('dismiss-shown-btn'));
+    await waitFor(() => {
+      expect(useFlagStore.getState().comments).toHaveLength(0);
+    });
+  });
+});

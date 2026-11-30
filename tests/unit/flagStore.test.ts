@@ -250,5 +250,21 @@ describe('flagStore', () => {
     await clearFlaggedComments();
     expect(await getDismissedKeys()).toHaveLength(0);
   });
+
+  it('filters flagged comments by platform and search query and bulk-dismisses in one call', async () => {
+    const { dismissFlaggedComments } = await import('../../src/sidepanel/flagStore');
+    const saved1 = await recordFlaggedComment(sampleComment1);
+    const saved2 = await recordFlaggedComment(sampleComment2);
+    const all = [saved1!, saved2!];
+
+    expect(filterFlaggedComments(all, { platform: 'instagram' })).toHaveLength(1);
+    expect(filterFlaggedComments(all, { query: saved1!.author.toLowerCase() })).toHaveLength(1);
+    expect(filterFlaggedComments(all, { query: 'nonexistent-needle' })).toHaveLength(0);
+
+    const dismissedCount = await dismissFlaggedComments([saved1!.id, saved2!.id]);
+    expect(dismissedCount).toBe(2);
+    expect(await getFlaggedComments()).toHaveLength(0);
+    expect(await getDismissedKeys()).toHaveLength(2);
+  });
 });
 

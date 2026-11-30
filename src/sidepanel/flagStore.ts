@@ -27,12 +27,6 @@ export interface FlaggedComment {
   issues: DetectedIssue[];
 }
 
-export interface FlagFilterOptions {
-  url?: string;
-  issue?: IssueId | 'all';
-  sortBy?: 'newest' | 'score';
-}
-
 function hasLocalStorage(): boolean {
   return Boolean(typeof chrome !== 'undefined' && chrome.storage?.local);
 }
@@ -157,6 +151,37 @@ export async function dismissFlaggedComment(id: string): Promise<void> {
 }
 
 /**
+ * Bulk-dismiss multiple flagged comments in a single storage write. Persists
+ * every matching dismissal key so none of the comments are re-flagged on
+ * future scans. Returns the number of dismissed comments.
+ */
+export async function dismissFlaggedComments(ids: string[]): Promise<number> {
+  if (ids.length === 0) return 0;
+  const idSet = new Set(ids);
+  const existing = await getFlaggedComments();
+  const inMemory = useFlagStore.getState().comments;
+  const source = existing.length > 0 ? existing : inMemory;
+  const toDismiss = source.filter((c) => idSet.has(c.id));
+  if (toDismiss.length === 0) return 0;
+
+  const dismissed = await getDismissedKeySet();
+  for (const target of toDismiss) {
+    dismissed.add(dismissalKeyFor(target.commentId, target.url));
+  }
+  await saveDismissedKeys([...dismissed]);
+
+  const remaining = source.filter((c) => !idSet.has(c.id));
+  if (hasLocalStorage()) {
+    await new Promise<void>((resolve) => {
+      chrome.storage.local.set({ [FLAGGED_STORAGE_KEY]: remaining }, () => resolve());
+    });
+  }
+
+  useFlagStore.setState({ comments: remaining });
+  return toDismiss.length;
+}
+
+/**
  * Clear stored comments globally or filtered by url/tab. A global clear is a
  * "fresh start" and also wipes persisted dismissals; scoped clears keep them.
  */
@@ -188,31 +213,7 @@ export async function clearFlaggedComments(options?: {
   });
 }
 
-/**
- * Pure helper function to filter and sort flagged comments.
- */
-export function filterFlaggedComments(
-  comments: FlaggedComment[],
-  options: FlagFilterOptions = {}
-): FlaggedComment[] {
-  let result = [...comments];
-
-  if (options.url) {
-    result = result.filter((c) => c.url === options.url);
-  }
-
-  if (options.issue && options.issue !== 'all') {
-    result = result.filter((c) => c.issues.some((issue) => issue.id === options.issue));
-  }
-
-  if (options.sortBy === 'score') {
-    result.sort((a, b) => b.hateSpeechScore - a.hateSpeechScore);
-  } else if (options.sortBy === 'newest') {
-    result.sort((a, b) => b.timestamp - a.timestamp);
-  }
-
-  return result;
-}
+export { filterFlaggedComments, type FlagFilterOptions } from './flagFilter';
 
 export interface FlagStoreState {
   comments: FlaggedComment[];

@@ -56,6 +56,10 @@ vi.mock('../../src/settings/TestCommentPreview', () => ({
   default: () => <div data-testid="test-comment-preview">Preview stub</div>,
 }));
 
+vi.mock('../../src/settings/CalibrationPanel', () => ({
+  default: () => <div data-testid="calibration-panel">Calibration stub</div>,
+}));
+
 // Load the component AFTER the mocks are registered.
 const { default: SettingsPage } = await import('../../src/settings/SettingsPage');
 

@@ -238,3 +238,32 @@ describe('calibration module architecture guard (privacy)', () => {
     expect(source).not.toMatch(/\bWebSocket\b/);
   });
 });
+
+describe('user sensitivity baseThreshold & snapshot', () => {
+  it('clamps out-of-range base thresholds and combines with learned dismissals', async () => {
+    const { clampBaseThreshold, getCalibrationSnapshot, setBaseThreshold } = await import(
+      '../../src/offscreen/calibration'
+    );
+    expect(clampBaseThreshold(0.1)).toBe(0.3);
+    expect(clampBaseThreshold(0.99)).toBe(0.85);
+    expect(clampBaseThreshold(Number.NaN)).toBe(0.5);
+
+    const mockChrome = createMockChromeStorage({
+      [DISMISSED_STORAGE_KEY]: ['a::u', 'b::u'],
+    });
+    (globalThis as { chrome?: unknown }).chrome = mockChrome;
+
+    const updated = await setBaseThreshold(0.35);
+    expect(updated.baseThreshold).toBe(0.35);
+    expect(updated.learnedDismissals).toBe(2);
+    expect(updated.learnedAdjustment).toBe(0.04);
+    expect(updated.effectiveThreshold).toBe(0.39);
+
+    // Resetting learned calibration preserves the user's baseThreshold.
+    await resetLearnedCalibration();
+    const afterReset = await getCalibrationSnapshot();
+    expect(afterReset.baseThreshold).toBe(0.35);
+    expect(afterReset.learnedDismissals).toBe(0);
+    expect(afterReset.effectiveThreshold).toBe(0.35);
+  });
+});

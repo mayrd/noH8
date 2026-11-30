@@ -4,6 +4,7 @@ import { getMatchesForPlatform } from '../content/platformConfig';
 import ModelManager from './ModelManager';
 import SettingsGuide from './SettingsGuide';
 import TestCommentPreview from './TestCommentPreview';
+import CalibrationPanel from './CalibrationPanel';
 import { PLATFORM_META } from './platformMeta';
 import { resetLearnedCalibration } from '../offscreen/calibration';
 import { t } from '../shared/i18n';
@@ -24,34 +25,17 @@ const SettingsPage: React.FC = () => {
   };
 
   const handleReset = () => {
-    if (
-      confirm(
-        t('settings.reset.confirm')
-      )
-    ) {
-      resetToDefaults();
-    }
+    if (confirm(t('settings.reset.confirm'))) resetToDefaults();
   };
 
-  /**
-   * M13: clear the locally-learned threshold calibration (derived from the
-   * user's false-positive dismissals). The dismissal history itself is kept.
-   */
+  /** M13: clear locally-learned threshold calibration while keeping dismissal history. */
   const handleResetCalibration = () => {
-    if (
-      confirm(
-        t('settings.resetCalibration.confirm')
-      )
-    ) {
-      void resetLearnedCalibration();
-    }
+    if (confirm(t('settings.resetCalibration.confirm'))) void resetLearnedCalibration();
   };
 
   const enabledCount = Object.values(enabledPlatforms).filter(Boolean).length;
 
-  // (M19) Keyboard shortcut: pressing `/` focuses the settings search box,
-  // `Escape` clears it. Page-local keydown listener only — no manifest
-  // `commands`, no new permissions, no chrome API surface.
+  // (M19) Keyboard shortcut: `/` focuses search, `Escape` clears it.
   const searchInputRef = React.useRef<HTMLInputElement | null>(null);
   React.useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
@@ -70,44 +54,15 @@ const SettingsPage: React.FC = () => {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  /**
-   * M19 — filter-as-you-type search over the settings sections. The match
-   * corpus is derived from the existing i18n catalog (section titles +
-   * descriptions + platform/model keywords); filtering is pure client-side.
-   */
   const [searchQuery, setSearchQuery] = useState<string>('');
   const searchableSections: SearchableSection[] = useMemo(
     () => [
-      {
-        id: 'guide',
-        title: t('settings.guide.title'),
-        description: t('settings.guide.intro'),
-        keywords: 'rainbow button colors flagged how it works welcome guide red green',
-      },
-      {
-        id: 'platforms',
-        title: t('settings.section.platforms'),
-        description: t('settings.platforms.desc'),
-        keywords: 'youtube instagram facebook tiktok scanning origins platforms',
-      },
-      {
-        id: 'tryIt',
-        title: t('settings.section.tryIt'),
-        description: t('settings.tryIt.desc'),
-        keywords: 'try test preview rainbow button comment input',
-      },
-      {
-        id: 'handling',
-        title: t('settings.section.handling'),
-        description: t('settings.handling.desc'),
-        keywords: 'drafts review comment handling harmful language',
-      },
-      {
-        id: 'models',
-        title: t('models.title'),
-        description: t('models.desc'),
-        keywords: 'model download refresh delete hugging face consensus detection',
-      },
+      { id: 'guide', title: t('settings.guide.title'), description: t('settings.guide.intro'), keywords: 'rainbow button colors flagged how it works welcome guide red green' },
+      { id: 'platforms', title: t('settings.section.platforms'), description: t('settings.platforms.desc'), keywords: 'youtube instagram facebook tiktok scanning origins platforms' },
+      { id: 'tryIt', title: t('settings.section.tryIt'), description: t('settings.tryIt.desc'), keywords: 'try test preview rainbow button comment input' },
+      { id: 'handling', title: t('settings.section.handling'), description: t('settings.handling.desc'), keywords: 'drafts review comment handling harmful language' },
+      { id: 'calibration', title: t('settings.calibration.title'), description: t('settings.calibration.desc'), keywords: 'sensitivity threshold strict balanced relaxed calibration false positives' },
+      { id: 'models', title: t('models.title'), description: t('models.desc'), keywords: 'model download refresh delete hugging face consensus detection' },
     ],
     []
   );
@@ -116,11 +71,13 @@ const SettingsPage: React.FC = () => {
     [searchableSections, searchQuery]
   );
   const isFiltering = searchQuery.trim().length > 0;
-  const showGuide = visibleSections.some((s) => s.id === 'guide');
-  const showPlatforms = visibleSections.some((s) => s.id === 'platforms');
-  const showHandling = visibleSections.some((s) => s.id === 'handling');
-  const showTryIt = visibleSections.some((s) => s.id === 'tryIt');
-  const showModels = visibleSections.some((s) => s.id === 'models');
+  const isVisible = (id: string): boolean => visibleSections.some((s) => s.id === id);
+  const showGuide = isVisible('guide');
+  const showPlatforms = isVisible('platforms');
+  const showHandling = isVisible('handling');
+  const showCalibration = isVisible('calibration');
+  const showTryIt = isVisible('tryIt');
+  const showModels = isVisible('models');
 
   return (
     <div className="w-full min-h-screen bg-gray-50 text-gray-900 flex flex-col">
@@ -254,6 +211,15 @@ const SettingsPage: React.FC = () => {
                 />
               </label>
             </div>
+          </section>
+          )}
+
+          {/* Sensitivity & Calibration section */}
+          {showCalibration && (
+          <section data-testid="calibration-section">
+            <h2 className="text-lg font-semibold text-gray-800 mb-1">{t('settings.calibration.title')}</h2>
+            <p className="text-sm text-gray-500 mb-4">{t('settings.calibration.desc')}</p>
+            <CalibrationPanel />
           </section>
           )}
 

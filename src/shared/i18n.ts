@@ -107,6 +107,17 @@ export const en = {
   'settings.resetCalibration': 'Reset learned calibration',
   'settings.resetCalibration.confirm':
     'Reset learned calibration?\n\nThis clears the flag-threshold adjustments NoH8 learned from your dismissed false positives. Your dismissal history is kept.',
+  'settings.calibration.title': 'Sensitivity & Calibration',
+  'settings.calibration.desc':
+    'Choose how strict NoH8 should be when flagging comments. Dismissing false positives in the sidepanel also nudges the threshold up automatically.',
+  'settings.calibration.preset.strict': 'Strict (35%)',
+  'settings.calibration.preset.balanced': 'Balanced (50%)',
+  'settings.calibration.preset.relaxed': 'Relaxed (70%)',
+  'settings.calibration.sliderLabel': 'Base flag threshold',
+  'settings.calibration.effective': 'Effective threshold: {effective}%',
+  'settings.calibration.breakdown': 'Base {base}% + learned +{learned}% ({count} dismissal{plural})',
+  'settings.calibration.resetInline': 'Clear learned bump',
+  'settings.calibration.resetDone': 'Learned calibration cleared.',
 
   // Popup
   'popup.platformsEnabled': '{count}/4 platforms',
@@ -193,6 +204,11 @@ export const en = {
   'modal.report.copyFailed': 'Could not copy evidence.',
   'sidepanel.reportCopied': 'Evidence copied',
   'sidepanel.reportCopyFailed': 'Copy failed',
+  'sidepanel.searchLabel': 'Search flagged comments',
+  'sidepanel.searchPlaceholder': 'Search text, author, or issue…',
+  'sidepanel.filterPlatform': 'Filter by platform',
+  'sidepanel.platform.all': 'All platforms',
+  'sidepanel.dismissShown': 'Dismiss shown ({count})',
 } as const;
 
 /** All available locale catalogs. `en` is the source of truth. */

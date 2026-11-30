@@ -25,6 +25,18 @@ export const CALIBRATION_STEP = 0.02;
 export const MAX_CALIBRATION_ADJUSTMENT = 0.2;
 /** Fallback flag threshold for model ids without a known default. */
 export const DEFAULT_THRESHOLD = 0.5;
+/** Minimum user-configurable base sensitivity threshold (Strict). */
+export const MIN_BASE_THRESHOLD = 0.3;
+/** Maximum user-configurable base sensitivity threshold (Relaxed). */
+export const MAX_BASE_THRESHOLD = 0.85;
+/** Upper bound on effective threshold (base + learned bump). */
+export const MAX_EFFECTIVE_THRESHOLD = 0.95;
+
+/** Clamp a user-supplied base threshold into [MIN_BASE_THRESHOLD, MAX_BASE_THRESHOLD]. */
+export function clampBaseThreshold(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_THRESHOLD;
+  return Math.round(Math.min(MAX_BASE_THRESHOLD, Math.max(MIN_BASE_THRESHOLD, value)) * 100) / 100;
+}
 
 /** Minimal structural subset of `CommentAnalysis` used by the calibration seam. */
 export type CommentAnalysisLike = Pick<
@@ -32,7 +44,6 @@ export type CommentAnalysisLike = Pick<
   'commentId' | 'sentiment' | 'isHateSpeech' | 'hateSpeechScore' | 'issues'
 >;
 
-/** Storage seam injected into `createCalibration` so the logic stays testable. */
 /**
  * Pure derivation: per-model calibrated thresholds from a dismissal count.
  * Monotonic in the count, `CALIBRATION_STEP` per dismissal, clamped at
@@ -72,9 +83,18 @@ export function applyCalibration(
   };
 }
 
-/** Persisted reset marker: the dismissal count at the most recent reset. */
+/** Persisted calibration state in `chrome.storage.local`. */
 export interface CalibrationRecord {
-  baselineDismissalCount: number;
+  baselineDismissalCount?: number;
+  baseThreshold?: number;
+}
+
+/** Snapshot exposed to the Settings UI for displaying live sensitivity state. */
+export interface CalibrationSnapshot {
+  baseThreshold: number;
+  learnedDismissals: number;
+  learnedAdjustment: number;
+  effectiveThreshold: number;
 }
 
 /** Storage seam injected into `createCalibration` so the logic stays testable. */
@@ -85,6 +105,10 @@ export interface CalibrationStorage {
   readBaseline(): Promise<number | null>;
   /** Persist the reset baseline. */
   writeBaseline(baselineDismissalCount: number): Promise<void>;
+  /** Optional user-chosen base threshold, or `null` when using the default. */
+  readBaseThreshold?(): Promise<number | null>;
+  /** Optional writer for the user-chosen base threshold. */
+  writeBaseThreshold?(baseThreshold: number | null): Promise<void>;
 }
 
 /** Result of `createCalibration` — the seam the offscreen pipeline consumes. */
@@ -108,13 +132,15 @@ export function createCalibration(options: {
 
   return {
     thresholdFor: async (modelId: string): Promise<number> => {
-      const [count, baseline] = await Promise.all([
+      const [count, baseline, userBase] = await Promise.all([
         storage.readDismissalCount(),
         storage.readBaseline(),
+        storage.readBaseThreshold ? storage.readBaseThreshold() : Promise.resolve(null),
       ]);
       const learned = Math.max(0, count - Math.max(baseline ?? 0, 0));
-      const base = defaults[modelId] ?? DEFAULT_THRESHOLD;
-      return base + Math.min(learned * CALIBRATION_STEP, MAX_CALIBRATION_ADJUSTMENT);
+      const base = userBase !== null ? clampBaseThreshold(userBase) : (defaults[modelId] ?? DEFAULT_THRESHOLD);
+      const bump = Math.min(learned * CALIBRATION_STEP, MAX_CALIBRATION_ADJUSTMENT);
+      return Math.min(MAX_EFFECTIVE_THRESHOLD, Math.round((base + bump) * 1000) / 1000);
     },
 
     reset: async (): Promise<void> => {
@@ -123,6 +149,7 @@ export function createCalibration(options: {
     },
   };
 }
+
 function hasLocalStorage(): boolean {
   return Boolean(typeof chrome !== 'undefined' && chrome.storage?.local);
 }
@@ -130,6 +157,20 @@ function hasLocalStorage(): boolean {
 function readLocal(key: string): Promise<Record<string, unknown>> {
   return new Promise((resolve) => {
     chrome.storage.local.get(key, (res) => resolve(res ?? {}));
+  });
+}
+
+async function readCalibrationRecord(): Promise<CalibrationRecord> {
+  if (!hasLocalStorage()) return {};
+  const result = await readLocal(CALIBRATION_STORAGE_KEY);
+  const data = result[CALIBRATION_STORAGE_KEY] as Partial<CalibrationRecord> | undefined;
+  return data ? { ...data } : {};
+}
+
+async function writeCalibrationRecord(record: CalibrationRecord): Promise<void> {
+  if (!hasLocalStorage()) return;
+  await new Promise<void>((resolve) => {
+    chrome.storage.local.set({ [CALIBRATION_STORAGE_KEY]: record }, () => resolve());
   });
 }
 
@@ -143,21 +184,63 @@ export function chromeCalibrationStorage(): CalibrationStorage {
       return Array.isArray(data) ? data.length : 0;
     },
     readBaseline: async (): Promise<number | null> => {
-      if (!hasLocalStorage()) return null;
-      const result = await readLocal(CALIBRATION_STORAGE_KEY);
-      const data = result[CALIBRATION_STORAGE_KEY] as Partial<CalibrationRecord> | undefined;
-      return typeof data?.baselineDismissalCount === 'number'
+      const data = await readCalibrationRecord();
+      return typeof data.baselineDismissalCount === 'number'
         ? data.baselineDismissalCount
         : null;
     },
     writeBaseline: async (baselineDismissalCount: number): Promise<void> => {
-      if (!hasLocalStorage()) return;
-      const record: CalibrationRecord = { baselineDismissalCount };
-      await new Promise<void>((resolve) => {
-        chrome.storage.local.set({ [CALIBRATION_STORAGE_KEY]: record }, () => resolve());
-      });
+      const existing = await readCalibrationRecord();
+      await writeCalibrationRecord({ ...existing, baselineDismissalCount });
+    },
+    readBaseThreshold: async (): Promise<number | null> => {
+      const data = await readCalibrationRecord();
+      return typeof data.baseThreshold === 'number'
+        ? clampBaseThreshold(data.baseThreshold)
+        : null;
+    },
+    writeBaseThreshold: async (baseThreshold: number | null): Promise<void> => {
+      const existing = await readCalibrationRecord();
+      const next: CalibrationRecord = { ...existing };
+      if (baseThreshold === null) {
+        delete next.baseThreshold;
+      } else {
+        next.baseThreshold = clampBaseThreshold(baseThreshold);
+      }
+      await writeCalibrationRecord(next);
     },
   };
+}
+
+/** Read the current sensitivity & learned calibration snapshot for Settings UI. */
+export async function getCalibrationSnapshot(
+  storage: CalibrationStorage = chromeCalibrationStorage()
+): Promise<CalibrationSnapshot> {
+  const [count, baseline, userBase] = await Promise.all([
+    storage.readDismissalCount(),
+    storage.readBaseline(),
+    storage.readBaseThreshold ? storage.readBaseThreshold() : Promise.resolve(null),
+  ]);
+  const baseThreshold = userBase !== null ? clampBaseThreshold(userBase) : DEFAULT_THRESHOLD;
+  const learnedDismissals = Math.max(0, count - Math.max(baseline ?? 0, 0));
+  const learnedAdjustment =
+    Math.round(Math.min(learnedDismissals * CALIBRATION_STEP, MAX_CALIBRATION_ADJUSTMENT) * 1000) /
+    1000;
+  const effectiveThreshold = Math.min(
+    MAX_EFFECTIVE_THRESHOLD,
+    Math.round((baseThreshold + learnedAdjustment) * 1000) / 1000
+  );
+  return { baseThreshold, learnedDismissals, learnedAdjustment, effectiveThreshold };
+}
+
+/** Persist a new base sensitivity threshold and return the updated snapshot. */
+export async function setBaseThreshold(
+  threshold: number,
+  storage: CalibrationStorage = chromeCalibrationStorage()
+): Promise<CalibrationSnapshot> {
+  const clamped = clampBaseThreshold(threshold);
+  await storage.writeBaseThreshold?.(clamped);
+  return getCalibrationSnapshot(storage);
 }
 
 /**
@@ -181,7 +264,7 @@ export async function calibrateAnalysis(
 
 /**
  * Settings-page entry point: clear the learned thresholds only. The user's
- * dismissal history (`noh8_dismissed_flags`) is intentionally preserved.
+ * dismissal history (`noh8_dismissed_flags`) and base sensitivity are preserved.
  */
 export async function resetLearnedCalibration(): Promise<void> {
   await createCalibration({ defaults: {} }).reset();

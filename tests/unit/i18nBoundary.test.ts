@@ -55,6 +55,7 @@ describe('i18n boundary', () => {
       'settings/SettingsGuide.tsx',
       'settings/ModelManager.tsx',
       'settings/ModelCard.tsx',
+      'settings/CalibrationPanel.tsx',
       'settings/TestCommentPreview.tsx',
     ];
     for (const file of surfaces) {

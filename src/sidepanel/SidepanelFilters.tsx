@@ -1,5 +1,7 @@
 import React from 'react';
 import type { IssueId } from '../shared/types';
+import type { Platform } from '../settings/types';
+import { PLATFORM_LABELS } from '../content/ui/reportHelper';
 import { t } from '../shared/i18n';
 
 export type SidepanelScope = 'page' | 'all';
@@ -13,26 +15,43 @@ const ISSUE_OPTIONS: Array<{ value: IssueId | 'all'; label: string }> = [
   { value: 'negative_tone', label: t('sidepanel.issue.negativeTone') },
 ];
 
+const PLATFORM_OPTIONS: Array<{ value: Platform | 'all'; label: string }> = [
+  { value: 'all', label: t('sidepanel.platform.all') },
+  { value: 'youtube', label: PLATFORM_LABELS.youtube },
+  { value: 'instagram', label: PLATFORM_LABELS.instagram },
+  { value: 'facebook', label: PLATFORM_LABELS.facebook },
+  { value: 'tiktok', label: PLATFORM_LABELS.tiktok },
+];
+
 export interface SidepanelFiltersProps {
   scope: SidepanelScope;
   totalCount: number;
+  searchQuery: string;
+  filterPlatform: Platform | 'all';
   filterIssue: IssueId | 'all';
   sortBy: SidepanelSortBy;
   onScopeChange: (scope: SidepanelScope) => void;
+  onSearchQueryChange: (query: string) => void;
+  onFilterPlatformChange: (platform: Platform | 'all') => void;
   onFilterIssueChange: (issue: IssueId | 'all') => void;
   onSortByChange: (sortBy: SidepanelSortBy) => void;
 }
 
 /**
- * Scope toggle ("Current page" / "All pages") plus issue-category filter and
- * sort order controls for the flagged comments sidepanel.
+ * Scope toggle ("Current page" / "All pages"), search-as-you-type input,
+ * platform filter, issue-category filter, and sort order controls for the
+ * flagged comments sidepanel.
  */
 export const SidepanelFilters: React.FC<SidepanelFiltersProps> = ({
   scope,
   totalCount,
+  searchQuery,
+  filterPlatform,
   filterIssue,
   sortBy,
   onScopeChange,
+  onSearchQueryChange,
+  onFilterPlatformChange,
   onFilterIssueChange,
   onSortByChange,
 }) => (
@@ -62,7 +81,29 @@ export const SidepanelFilters: React.FC<SidepanelFiltersProps> = ({
       </button>
     </div>
 
-    <div className="flex gap-2">
+    <input
+      type="search"
+      value={searchQuery}
+      onChange={(e) => onSearchQueryChange(e.target.value)}
+      placeholder={t('sidepanel.searchPlaceholder')}
+      aria-label={t('sidepanel.searchLabel')}
+      className="w-full bg-slate-950 border border-slate-700 text-slate-200 placeholder:text-slate-500 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-indigo-500"
+    />
+
+    <div className="flex gap-1.5">
+      <select
+        value={filterPlatform}
+        onChange={(e) => onFilterPlatformChange(e.target.value as Platform | 'all')}
+        className="flex-1 bg-slate-950 border border-slate-700 text-slate-200 rounded-md px-2 py-1 focus:outline-none focus:border-indigo-500"
+        aria-label={t('sidepanel.filterPlatform')}
+      >
+        {PLATFORM_OPTIONS.map((opt) => (
+          <option key={opt.value} value={opt.value}>
+            {opt.label}
+          </option>
+        ))}
+      </select>
+
       <select
         value={filterIssue}
         onChange={(e) => onFilterIssueChange(e.target.value as IssueId | 'all')}

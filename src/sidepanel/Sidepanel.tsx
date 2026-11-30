@@ -4,6 +4,7 @@ import {
   filterFlaggedComments,
   initFlagStore,
   dismissFlaggedComment,
+  dismissFlaggedComments,
   type FlaggedComment,
 } from './flagStore';
 import type { Platform } from '../settings/types';
@@ -42,6 +43,8 @@ export const Sidepanel: React.FC = () => {
   } = useFlagStore();
 
   const [scope, setScope] = useState<SidepanelScope>('page');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [filterPlatform, setFilterPlatform] = useState<Platform | 'all'>('all');
   const [jumpStatus, setJumpStatus] = useState<Record<string, string>>({});
   // (L2) Per-comment report copy status, transient like `jumpStatus`.
   const [reportStatus, setReportStatus] = useState<Record<string, string>>({});
@@ -75,9 +78,14 @@ export const Sidepanel: React.FC = () => {
 
   const displayedComments = filterFlaggedComments(comments, {
     url: scope === 'page' && activeUrl ? activeUrl : undefined,
+    platform: filterPlatform,
     issue: filterIssue,
+    query: searchQuery,
     sortBy,
   });
+
+  const isFiltered =
+    searchQuery.trim().length > 0 || filterPlatform !== 'all' || filterIssue !== 'all';
 
   const handleJump = async (comment: FlaggedComment): Promise<void> => {
     if (typeof chrome === 'undefined' || !chrome.tabs?.sendMessage) {
@@ -109,10 +117,6 @@ export const Sidepanel: React.FC = () => {
   };
 
   const handleReport = (comment: FlaggedComment): void => {
-    // (L2) Single-source report flow: evidence snippet to the clipboard, then
-    // the platform report URL (built by the shared `buildReportUrl` inside
-    // `reportComment`). Works with no DOM reference — the URL derives from the
-    // persisted `platform` field.
     const clipboard =
       typeof navigator !== 'undefined' ? (navigator.clipboard as ClipboardSeam | undefined) : undefined;
     void reportComment(
@@ -152,8 +156,13 @@ export const Sidepanel: React.FC = () => {
     await dismissFlaggedComment(comment.id);
   };
 
+  const handleDismissShown = async (): Promise<void> => {
+    await dismissFlaggedComments(displayedComments.map((c) => c.id));
+  };
+
   const handleExport = (): void => {
-    const json = exportFlagsToJson(comments);
+    const target = isFiltered ? displayedComments : comments;
+    const json = exportFlagsToJson(target);
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
@@ -194,9 +203,13 @@ export const Sidepanel: React.FC = () => {
       <SidepanelFilters
         scope={scope}
         totalCount={comments.length}
+        searchQuery={searchQuery}
+        filterPlatform={filterPlatform}
         filterIssue={filterIssue}
         sortBy={sortBy}
         onScopeChange={setScope}
+        onSearchQueryChange={setSearchQuery}
+        onFilterPlatformChange={setFilterPlatform}
         onFilterIssueChange={setFilterIssue}
         onSortByChange={setSortBy}
       />
@@ -236,8 +249,8 @@ export const Sidepanel: React.FC = () => {
       </main>
 
       {/* Footer Actions */}
-      <footer className="p-3 border-t border-slate-800 bg-slate-950 flex justify-between items-center text-xs">
-        <div className="flex items-center gap-3">
+      <footer className="p-3 border-t border-slate-800 bg-slate-950 flex justify-between items-center text-xs gap-2">
+        <div className="flex items-center gap-3 flex-wrap">
           <button
             type="button"
             onClick={() => void (scope === 'page' ? clearActiveComments() : clearAllComments())}
@@ -245,6 +258,16 @@ export const Sidepanel: React.FC = () => {
           >
             {scope === 'page' ? t('sidepanel.clearPage') : t('sidepanel.clearAll')}
           </button>
+          {displayedComments.length > 1 && (
+            <button
+              type="button"
+              data-testid="dismiss-shown-btn"
+              onClick={() => void handleDismissShown()}
+              className="text-slate-400 hover:text-amber-300 transition"
+            >
+              {t('sidepanel.dismissShown', { count: displayedComments.length })}
+            </button>
+          )}
           {comments.length > 0 && (
             <button
               type="button"
