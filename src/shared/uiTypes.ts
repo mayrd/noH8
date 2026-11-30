@@ -15,8 +15,11 @@ export interface UiElement {
   tagName?: string;
   /** For <textarea> elements — the current input value. Optional so the same
    * interface also works for contenteditable elements that expose text via
-   * `textContent`. */
+   * `innerText` / `textContent`. */
   value?: string | null;
+  /** Visible rendered text on contenteditable editors (preserves line breaks
+   * in Lexical/Draft.js composers where `textContent` collapses blocks). */
+  innerText?: string;
   getAttribute?(name: string): string | null;
   appendChild?(node: UiElement): void;
   setAttribute?(name: string, value: string): void;

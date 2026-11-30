@@ -8,6 +8,12 @@ import {
   type CommentSelectors,
 } from './selectorStrategy';
 import { findParsedAncestor, type ParsedCommentInfo } from './replyContext';
+import {
+  createDebouncedScan,
+  djb2Hash,
+  formatPercent,
+  uniqueCommentId,
+} from './observeDom';
 
 /**
  * Structural DOM interfaces. These keep the adapter decoupled from the real
@@ -40,17 +46,27 @@ const NoopMutationObserver = class {
  * Facebook DOM selector strategy.
  *
  * Facebook obfuscates its class names aggressively, so we lean on structural
- * `role` attributes instead of hashed class names. Each comment is exposed as a
- * `div[role="comment"]`; the body text lives in a `[dir="auto"]` container and
- * the author handle in a `[role="link"]` anchor. Keep these documented
- * selectors as the primary path (a fallback strategy is handled separately).
+ * `role` + `aria-label` attributes instead of hashed class names. Legacy builds
+ * expose `div[role="comment"]`, while modern Comet renders comments/replies as
+ * `div[role="article"][aria-label*="Comment" i]` / `Reply`.
  */
-const COMMENT_PRIMARY_SELECTORS = ['div[role="comment"]'];
+const COMMENT_PRIMARY_SELECTORS = [
+  'div[role="comment"]',
+  'div[role="article"][aria-label*="Comment" i]',
+  'div[role="article"][aria-label*="Reply" i]',
+];
 const COMMENT_SECONDARY_SELECTORS = ['div[role="article"] ul div[dir]'];
 
 /** Selector used to grab the comment body text. */
 const COMMENT_TEXT_SELECTOR = 'div[dir="auto"]';
-const COMMENT_TEXTAREA_SELECTOR = 'div[role="comment"] textarea';
+
+/**
+ * Facebook's modern comment composer is a Lexical `contenteditable="true"`
+ * element with `role="textbox"` and a comment/reply `aria-label`. Keep the
+ * legacy `textarea` variant as a fallback.
+ */
+const COMMENT_TEXTAREA_SELECTOR =
+  'div[contenteditable="true"][role="textbox"][aria-label*="comment" i], div[contenteditable="true"][role="textbox"][aria-label*="reply" i], form [contenteditable="true"][role="textbox"], div[role="comment"] textarea';
 
 /** Selector used to grab the author handle from a comment container. */
 const AUTHOR_SELECTOR = 'a[role="link"], h4, a[href*="="]';
@@ -82,6 +98,7 @@ export default class FacebookAdapter extends BaseAdapter {
   private readonly root: RootLike | null;
   private readonly documentRef: DocumentLike | null;
   private readonly MutationObserverCtor: MutationObserverCtor;
+  private readonly hasCustomObserver: boolean;
   private readonly commentElements = new Map<string, ElementLike>();
   /** (M14) Already-parsed comments keyed by element, for reply-context resolution. */
   private readonly parsedByElement = new Map<ElementLike, ParsedCommentInfo>();
@@ -94,20 +111,12 @@ export default class FacebookAdapter extends BaseAdapter {
     this.documentRef = options.document !== undefined ? options.document : hasDocument;
     const globalMO =
       typeof MutationObserver !== 'undefined' ? MutationObserver : NoopMutationObserver;
+    this.hasCustomObserver = Boolean(options.MutationObserver);
     this.MutationObserverCtor = options.MutationObserver ?? globalMO;
   }
 
   private queryAll(item: ElementLike | RootLike, selector: string): ElementLike[] {
-    // Shared shadow-piercing query (see youtubeAdapter for rationale).
     return queryAll(item, selector);
-  }
-
-  private hash(input: string): string {
-    let hash = 5381;
-    for (let i = 0; i < input.length; i++) {
-      hash = (hash * 33) ^ input.charCodeAt(i);
-    }
-    return (hash >>> 0).toString(36);
   }
 
   private resolveAuthor(item: ElementLike): string {
@@ -118,7 +127,7 @@ export default class FacebookAdapter extends BaseAdapter {
   private resolveId(item: ElementLike, author: string, text: string): string {
     const attr = item.getAttribute?.('data-commentid') || item.getAttribute?.('id');
     if (attr) return attr;
-    return `facebook-${this.hash(author + text)}`;
+    return uniqueCommentId(`facebook-${djb2Hash(author + text)}`, item, this.commentElements);
   }
 
   private parseComment(item: ElementLike): CommentData | null {
@@ -132,8 +141,6 @@ export default class FacebookAdapter extends BaseAdapter {
     const id = this.resolveId(item, author, text);
     this.commentElements.set(id, item);
 
-    // M14: Facebook nests replies inside the parent comment's container
-    // subtree, so the nearest already-parsed enclosing element is the parent.
     const parent = findParsedAncestor(item, this.parsedByElement);
     const depth = parent ? parent.depth + 1 : undefined;
     this.parsedByElement.set(item, { id, text, depth: depth ?? 0 });
@@ -174,21 +181,16 @@ export default class FacebookAdapter extends BaseAdapter {
     }
   }
 
-  private percent(score: number): string {
-    return `${Math.round(Math.min(1, Math.max(0, score)) * 100)}%`;
-  }
-
   /** Injects a warning banner onto the comment element. */
   injectWarning(commentId: string, result: AnalysisResult): void {
     const target = this.commentElements.get(commentId);
     if (!target || !this.documentRef) return;
-    // Skip if a warning is already attached to avoid duplicated banners.
     if (this.queryAll(target, '[data-noh8-warning]').length > 0) return;
 
     const banner = this.documentRef.createElement('div');
     banner.setAttribute?.('data-noh8-warning', 'true');
     banner.setAttribute?.('class', 'noh8-comment-warning noh8-comment-warning--flagged');
-    banner.textContent = `⚠ Hate speech detected: ${result.label} (${this.percent(
+    banner.textContent = `⚠ Hate speech detected: ${result.label} (${formatPercent(
       result.score
     )} confidence)`;
     target.appendChild?.(banner);
@@ -199,9 +201,7 @@ export default class FacebookAdapter extends BaseAdapter {
     onNewCommentsFound: (comments: CommentData[]) => void,
     onComposersFound?: (composers: ElementLike[]) => void
   ): void {
-    // Start from an empty set so the first scan reports any existing comments.
     const seen = new Set<string>();
-    // L3: composer dedup — the same set of elements re-scanned never re-fires.
     const seenComposers = new Set<ElementLike>();
 
     const scan = (): void => {
@@ -213,9 +213,6 @@ export default class FacebookAdapter extends BaseAdapter {
       }
       if (fresh.length > 0) onNewCommentsFound(fresh);
 
-      // L3: report exactly the composers that appeared since the previous
-      // scan so SPA re-renders yield a fresh button per composer, never
-      // duplicates.
       if (onComposersFound) {
         const freshComposers = this.extractComposers().filter((el) => !seenComposers.has(el));
         for (const el of freshComposers) seenComposers.add(el);
@@ -226,7 +223,8 @@ export default class FacebookAdapter extends BaseAdapter {
     // Report anything already rendered on first boot.
     scan();
 
-    const observer = new this.MutationObserverCtor(scan);
+    const debounced = createDebouncedScan(scan, this.hasCustomObserver ? 0 : 80);
+    const observer = new this.MutationObserverCtor(debounced.trigger);
     this.mutationObserver = observer;
     if (this.root) {
       observer.observe(this.root, { childList: true, subtree: true });

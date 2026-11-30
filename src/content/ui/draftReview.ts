@@ -93,8 +93,17 @@ function setDraftFlaggedState(button: UiElement, author: string, flagged: boolea
 export function renderDraftReviewButton(options: DraftReviewOptions): void {
   const { textarea, platform, doc, windowRef, author = 'You', analyze } = options;
 
-  // Idempotency: skip if this textarea was already decorated.
-  if (textarea.dataset?.['noh8DraftButton'] === 'true') return;
+  // Idempotency with SPA re-attach resilience: skip if this composer is
+  // already marked AND its rainbow button is still present in the DOM. If an
+  // SPA re-render stripped the button while reusing the composer node, re-attach.
+  const hostScope = textarea.parentNode ?? textarea;
+  if (textarea.dataset?.['noh8DraftButton'] === 'true') {
+    const canInspect = typeof hostScope.querySelector === 'function';
+    const existingButton = canInspect
+      ? hostScope.querySelector?.('[data-noh8-draft-rainbow]')
+      : true;
+    if (existingButton) return;
+  }
   if (textarea.setAttribute) textarea.setAttribute('data-noh8-draft', 'true');
   if (textarea.dataset) textarea.dataset['noh8DraftButton'] = 'true';
 
@@ -119,6 +128,8 @@ export function renderDraftReviewButton(options: DraftReviewOptions): void {
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: '0',
+    zIndex: '10',
     width: '28px',
     height: '28px',
     margin: '2px 0 2px 6px',
@@ -143,8 +154,10 @@ export function renderDraftReviewButton(options: DraftReviewOptions): void {
 
   button.addEventListener?.('click', async () => {
     // Read the current draft text: real <textarea> uses `.value`, while
-    // contenteditable elements expose their content via `.textContent`.
-    const text = (textarea.value ?? textarea.textContent ?? '').trim();
+    // Lexical/Draft.js contenteditable editors expose `.innerText` /
+    // `.textContent` and often leave invisible zero-width spaces when empty.
+    const raw = textarea.value ?? textarea.innerText ?? textarea.textContent ?? '';
+    const text = raw.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
     // L3: an empty composer shows the i18n "nothing to review" note instead
     // of analysing an empty string (no inference call, no modal).
     if (!text) {

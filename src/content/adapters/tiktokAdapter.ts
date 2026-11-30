@@ -7,6 +7,12 @@ import {
   queryOne,
   type CommentSelectors,
 } from './selectorStrategy';
+import {
+  createDebouncedScan,
+  djb2Hash,
+  formatPercent,
+  uniqueCommentId,
+} from './observeDom';
 
 /**
  * Structural DOM interfaces. These keep the adapter decoupled from the real
@@ -38,31 +44,36 @@ const NoopMutationObserver = class {
 /**
  * TikTok DOM selector strategy.
  *
- * TikTok renders each comment as a `<p data-e2e="comment-level-1">` whose own
- * text content IS the comment body (nested replies use `comment-level-2`). The
- * author handle lives in a neighbouring link/span tagged with `data-e2e`
- * attributes. We rely on these stable e2e markers rather than hashed classes.
+ * TikTok renders top-level comments as `<p data-e2e="comment-level-1">` and
+ * nested replies as `comment-level-2` / `comment-level-3`. Including all
+ * levels in `primary` ensures replies are scanned alongside top-level comments
+ * rather than only when level-1 selectors yield nothing.
  */
-const COMMENT_PRIMARY_SELECTORS = ['p[data-e2e="comment-level-1"]'];
-const COMMENT_SECONDARY_SELECTORS = [
+const COMMENT_PRIMARY_SELECTORS = [
+  'p[data-e2e="comment-level-1"]',
   'p[data-e2e="comment-level-2"]',
   'p[data-e2e="comment-level-3"]',
+];
+const COMMENT_SECONDARY_SELECTORS = [
+  'span[data-e2e="comment-level-1"]',
+  'span[data-e2e="comment-level-2"]',
+  '[data-e2e="comment-item"]',
 ];
 
 /** Fallback selector used to grab the comment body text. */
 const COMMENT_TEXT_SELECTOR = 'span[data-e2e="comment-text"], span[data-e2e="comment-content"]';
 
-/** Selector used to grab the author handle from a comment container. */
+/** Selector used to grab the author handle from a comment container or parent. */
 const AUTHOR_SELECTOR =
   'a[data-e2e="comment-username"], span[data-e2e="comment-author-username"], a[href^="/@"]';
 
 /**
- * Selector for the textarea / contenteditable element where the user composes
- * a new comment. TikTok's comment composer uses a `textarea` tagged with
- * `data-e2e` markers related to comments.
+ * Selector for the comment composer. Modern TikTok web renders a Draft.js /
+ * Lexical `contenteditable="true"` editor inside `div[data-e2e="comment-input"]`,
+ * alongside legacy textarea variants.
  */
 const COMMENT_TEXTAREA_SELECTOR =
-  'textarea[data-e2e*="comment"], div[data-e2e*="comment"] textarea';
+  'div[data-e2e="comment-input"] [contenteditable="true"], [data-e2e*="comment"] [contenteditable="true"], textarea[data-e2e*="comment"], div[data-e2e*="comment"] textarea';
 
 interface TikTokAdapterOptions {
   root?: RootLike | null;
@@ -91,6 +102,7 @@ export default class TikTokAdapter extends BaseAdapter {
   private readonly root: RootLike | null;
   private readonly documentRef: DocumentLike | null;
   private readonly MutationObserverCtor: MutationObserverCtor;
+  private readonly hasCustomObserver: boolean;
   private readonly commentElements = new Map<string, ElementLike>();
   private mutationObserver: { disconnect(): void } | null = null;
 
@@ -101,38 +113,37 @@ export default class TikTokAdapter extends BaseAdapter {
     this.documentRef = options.document !== undefined ? options.document : hasDocument;
     const globalMO =
       typeof MutationObserver !== 'undefined' ? MutationObserver : NoopMutationObserver;
+    this.hasCustomObserver = Boolean(options.MutationObserver);
     this.MutationObserverCtor = options.MutationObserver ?? globalMO;
   }
 
   private queryAll(item: ElementLike | RootLike, selector: string): ElementLike[] {
-    // Shared shadow-piercing query (see youtubeAdapter for rationale).
     return queryAll(item, selector);
   }
 
-  private hash(input: string): string {
-    let hash = 5381;
-    for (let i = 0; i < input.length; i++) {
-      hash = (hash * 33) ^ input.charCodeAt(i);
-    }
-    return (hash >>> 0).toString(36);
-  }
-
   private resolveAuthor(item: ElementLike): string {
-    const anchor = queryOne(item, AUTHOR_SELECTOR);
-    return (anchor?.textContent ?? '').trim() || 'unknown';
+    // Check inside the comment element first, then walk up to 2 ancestor
+    // levels because TikTok renders the author link as a sibling of `<p data-e2e="comment-level-1">`.
+    let scope: ElementLike | null | undefined = item;
+    for (let depth = 0; depth < 3 && scope; depth += 1) {
+      const anchor = queryOne(scope, AUTHOR_SELECTOR);
+      const name = (anchor?.textContent ?? '').trim();
+      if (name) return name;
+      scope = scope.parentNode;
+    }
+    return 'unknown';
   }
 
   private resolveId(item: ElementLike, author: string, text: string): string {
-    const attr =
-      item.getAttribute?.('data-comment-id') ||
-      item.getAttribute?.('data-e2e') ||
-      item.getAttribute?.('id');
+    // Do NOT use `data-e2e` as an ID: TikTok sets `data-e2e="comment-level-1"`
+    // on every top-level comment, which would collapse all comments into one ID.
+    const attr = item.getAttribute?.('data-comment-id') || item.getAttribute?.('id');
     if (attr) return attr;
-    return `tiktok-${this.hash(author + text)}`;
+    return uniqueCommentId(`tiktok-${djb2Hash(author + text)}`, item, this.commentElements);
   }
 
   private parseComment(item: ElementLike): CommentData | null {
-        // The container is itself the body text node; fall back to a child node.
+    // The container is itself the body text node; fall back to a child node.
     const directText = (item.textContent ?? '').trim();
     const text =
       directText ||
@@ -154,7 +165,7 @@ export default class TikTokAdapter extends BaseAdapter {
     };
   }
 
-  /** Parses the TikTok DOM for top-level comments. */
+  /** Parses the TikTok DOM for top-level and nested comments. */
   extractComments(): CommentData[] {
     if (!this.root) return [];
 
@@ -180,21 +191,16 @@ export default class TikTokAdapter extends BaseAdapter {
     }
   }
 
-  private percent(score: number): string {
-    return `${Math.round(Math.min(1, Math.max(0, score)) * 100)}%`;
-  }
-
   /** Injects a warning banner onto the comment element. */
   injectWarning(commentId: string, result: AnalysisResult): void {
     const target = this.commentElements.get(commentId);
     if (!target || !this.documentRef) return;
-    // Skip if a warning is already attached to avoid duplicated banners.
     if (this.queryAll(target, '[data-noh8-warning]').length > 0) return;
 
     const banner = this.documentRef.createElement('div');
     banner.setAttribute?.('data-noh8-warning', 'true');
     banner.setAttribute?.('class', 'noh8-comment-warning noh8-comment-warning--flagged');
-    banner.textContent = `⚠ Hate speech detected: ${result.label} (${this.percent(
+    banner.textContent = `⚠ Hate speech detected: ${result.label} (${formatPercent(
       result.score
     )} confidence)`;
     target.appendChild?.(banner);
@@ -205,9 +211,7 @@ export default class TikTokAdapter extends BaseAdapter {
     onNewCommentsFound: (comments: CommentData[]) => void,
     onComposersFound?: (composers: ElementLike[]) => void
   ): void {
-    // Start from an empty set so the first scan reports any existing comments.
     const seen = new Set<string>();
-    // L3: composer dedup — the same set of elements re-scanned never re-fires.
     const seenComposers = new Set<ElementLike>();
 
     const scan = (): void => {
@@ -219,9 +223,6 @@ export default class TikTokAdapter extends BaseAdapter {
       }
       if (fresh.length > 0) onNewCommentsFound(fresh);
 
-      // L3: report exactly the composers that appeared since the previous
-      // scan so SPA re-renders yield a fresh button per composer, never
-      // duplicates.
       if (onComposersFound) {
         const freshComposers = this.extractComposers().filter((el) => !seenComposers.has(el));
         for (const el of freshComposers) seenComposers.add(el);
@@ -232,7 +233,8 @@ export default class TikTokAdapter extends BaseAdapter {
     // Report anything already rendered on first boot.
     scan();
 
-    const observer = new this.MutationObserverCtor(scan);
+    const debounced = createDebouncedScan(scan, this.hasCustomObserver ? 0 : 80);
+    const observer = new this.MutationObserverCtor(debounced.trigger);
     this.mutationObserver = observer;
     if (this.root) {
       observer.observe(this.root, { childList: true, subtree: true });

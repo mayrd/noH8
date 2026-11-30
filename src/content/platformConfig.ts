@@ -62,3 +62,33 @@ export function getAllMatches(platforms: Platform[] = PLATFORM_NAMES): string[] 
   }
   return Array.from(unique);
 }
+
+/**
+ * Resolve which supported platform a page URL belongs to, or `null` when the
+ * URL does not match any entry in `PLATFORM_CONFIGS`.
+ *
+ * Used by the content script entry point so visiting YouTube only boots the
+ * YouTube adapter instead of running all four platform observers on the same
+ * page (which caused cross-platform selector collisions and 4x DOM scans).
+ */
+export function matchPlatformForUrl(url: string): Platform | null {
+  let hostname: string;
+  try {
+    hostname = new URL(url).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+
+  for (const platform of PLATFORM_NAMES) {
+    for (const pattern of PLATFORM_CONFIGS[platform].matches) {
+      try {
+        const patternHost = new URL(pattern.replace(/\*$/, '')).hostname.toLowerCase();
+        if (hostname === patternHost) return platform;
+      } catch {
+        continue;
+      }
+    }
+  }
+
+  return null;
+}

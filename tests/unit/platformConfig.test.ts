@@ -3,6 +3,7 @@ import {
   PLATFORM_CONFIGS,
   getMatchesForPlatform,
   getAllMatches,
+  matchPlatformForUrl,
 } from '../../src/content/platformConfig';
 
 const EXPECTED_INSTAGRAM_MATCHES = [
@@ -38,5 +39,15 @@ describe('PlatformConfig', () => {
     expect(all).toContain('https://www.instagram.com/*');
     expect(all).toContain('https://www.facebook.com/*');
     expect(all).toContain('https://www.tiktok.com/*');
+  });
+
+  test('matchPlatformForUrl resolves desktop and mobile platform URLs accurately', () => {
+    expect(matchPlatformForUrl('https://www.youtube.com/watch?v=abc')).toBe('youtube');
+    expect(matchPlatformForUrl('https://m.youtube.com/shorts/123')).toBe('youtube');
+    expect(matchPlatformForUrl('https://instagram.com/p/xyz/')).toBe('instagram');
+    expect(matchPlatformForUrl('https://www.facebook.com/reel/123')).toBe('facebook');
+    expect(matchPlatformForUrl('https://www.tiktok.com/@user/video/1')).toBe('tiktok');
+    expect(matchPlatformForUrl('https://example.com/page')).toBeNull();
+    expect(matchPlatformForUrl('not-a-url')).toBeNull();
   });
 });

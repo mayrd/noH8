@@ -1,17 +1,22 @@
 import { getEnabledAdapters } from './adapters/registry';
+import { matchPlatformForUrl } from './platformConfig';
 import { initSettingsStore, settingsStore } from '../settings/settingsStore';
 import { initModelStore, modelStore } from '../settings/modelStore';
 import { inferComment } from './analysis/inferenceClient';
 import { analyzeCommentText } from './analysis/sentimentAnalyzer';
 import { createInferenceScheduler } from './analysis/inferenceScheduler';
 import { analysisModelKey } from './analysis/consensus';
-import { renderCommentControls } from './ui/commentUi';
-import { renderDraftReviewButton } from './ui/commentUi';
+import {
+  renderCommentControls,
+  renderDraftReviewButton,
+  updateRainbowAnalysis,
+} from './ui/commentUi';
 import type { UiDocument, UiElement, UiWindow } from './ui/commentUi';
 import type { Platform } from '../settings/types';
 import { MSG } from '../shared/messages';
 import { recordFlaggedComment } from '../sidepanel/flagStore';
 import { asUiDocument, asUiElement, asUiWindow } from '../shared/domBridge';
+import { queryOne } from './adapters/selectorStrategy';
 
 const PLATFORMS: Platform[] = ['youtube', 'instagram', 'facebook', 'tiktok'];
 const commentElementMap = new Map<string, UiElement>();
@@ -64,14 +69,23 @@ export function highlightComment(commentId: string): boolean {
 /**
  * Content script entry point.
  *
- * Reads the enabled platforms from the settings store, then boots every
- * matching platform adapter so it can start observing comments on the page.
- * Each discovered comment is analysed on-device and gets a rainbow button
- * behind it that opens a modal explaining the analysis.
+ * Reads the enabled platforms from the settings store, filters to the active
+ * page's platform (via `matchPlatformForUrl`), then boots the matching adapter
+ * so it can start observing comments on the page. Each discovered comment is
+ * analysed on-device and gets a rainbow button behind it that opens a modal
+ * explaining the analysis.
  */
 function start(): void {
   const { enabledPlatforms } = settingsStore.getState();
-  const enabled = PLATFORMS.filter((platform) => enabledPlatforms[platform]);
+  const pagePlatform =
+    typeof window !== 'undefined' && window.location?.href
+      ? matchPlatformForUrl(window.location.href)
+      : null;
+  const enabled = pagePlatform
+    ? enabledPlatforms[pagePlatform]
+      ? [pagePlatform]
+      : []
+    : PLATFORMS.filter((platform) => enabledPlatforms[platform]);
 
   // Listen for jump/highlight messages from the sidepanel
   if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
@@ -95,13 +109,12 @@ function start(): void {
       for (const adapter of adapters) {
         /**
          * L3: decorate one composer element. Idempotent — already-decorated
-         * composers (dataset flag) and elements detached from the DOM are
-         * skipped, so SPA re-renders yield a fresh button per composer but
-         * never duplicates.
+         * composers whose button is still mounted are skipped, while SPA
+         * re-renders that remove the button re-attach cleanly without
+         * duplicates.
          */
         const decorateComposer = (el: unknown): void => {
           const uiEl = asUiElement(el as Element);
-          if (uiEl.dataset?.['noh8DraftButton'] === 'true') return;
           renderDraftReviewButton({
             textarea: uiEl,
             platform: adapter.platformName,
@@ -164,10 +177,13 @@ function start(): void {
               modelId: currentModelKey(),
             }).then((analysis) => {
               // Swap the optimistically rendered button's holder to the real
-              // result (no second button — renderCommentControls is a no-op
-              // once the flag is set).
+              // result and refresh its sentiment outline.
               live.current = analysis;
               if (!comment.elementRef) return; // comment detached while analysing
+              const rainbowBtn = queryOne(comment.elementRef, '[data-noh8-rainbow="true"]');
+              if (rainbowBtn) {
+                updateRainbowAnalysis(rainbowBtn, analysis);
+              }
 
               if (analysis.isHateSpeech || analysis.issues.length > 0) {
                 void recordFlaggedComment({
