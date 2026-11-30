@@ -13,7 +13,7 @@ const manifest = defineManifest({
   manifest_version: 3,
   name: "NoH8",
   description: "Privacy-first hate speech detection directly in your browser",
-  version: "0.3.1",
+  version: "0.4.0",
   action: {
     default_popup: "popup.html",
     default_icon: {
