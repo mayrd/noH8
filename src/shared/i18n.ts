@@ -118,6 +118,17 @@ export const en = {
   'settings.calibration.breakdown': 'Base {base}% + learned +{learned}% ({count} dismissal{plural})',
   'settings.calibration.resetInline': 'Clear learned bump',
   'settings.calibration.resetDone': 'Learned calibration cleared.',
+  'settings.keywords.title': 'Custom Keyword Rules',
+  'settings.keywords.desc':
+    'Fine-tune detection on-device with words or phrases that should always be flagged or never flagged.',
+  'settings.keywords.mutedTitle': 'Always flag (muted keywords)',
+  'settings.keywords.mutedPlaceholder': 'Add a word or phrase to always flag…',
+  'settings.keywords.mutedEmpty': 'No muted keywords yet.',
+  'settings.keywords.allowedTitle': 'Never flag (allow-list)',
+  'settings.keywords.allowedPlaceholder': 'Add a word or phrase to ignore…',
+  'settings.keywords.allowedEmpty': 'No allowed keywords yet.',
+  'settings.keywords.add': 'Add',
+  'settings.keywords.removeAria': 'Remove {keyword}',
 
   // Popup
   'popup.platformsEnabled': '{count}/4 platforms',

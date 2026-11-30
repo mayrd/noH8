@@ -45,6 +45,10 @@ vi.mock('../../src/settings/CalibrationPanel', () => ({
   default: () => <div data-testid="calibration-panel">Calibration stub</div>,
 }));
 
+vi.mock('../../src/settings/KeywordRulesPanel', () => ({
+  default: () => <div data-testid="keyword-rules-panel">Keyword rules stub</div>,
+}));
+
 const { default: SettingsPage } = await import('../../src/settings/SettingsPage');
 
 /**

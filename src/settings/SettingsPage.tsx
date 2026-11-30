@@ -5,6 +5,7 @@ import ModelManager from './ModelManager';
 import SettingsGuide from './SettingsGuide';
 import TestCommentPreview from './TestCommentPreview';
 import CalibrationPanel from './CalibrationPanel';
+import KeywordRulesPanel from './KeywordRulesPanel';
 import { PLATFORM_META } from './platformMeta';
 import { resetLearnedCalibration } from '../offscreen/calibration';
 import { t } from '../shared/i18n';
@@ -62,6 +63,7 @@ const SettingsPage: React.FC = () => {
       { id: 'tryIt', title: t('settings.section.tryIt'), description: t('settings.tryIt.desc'), keywords: 'try test preview rainbow button comment input' },
       { id: 'handling', title: t('settings.section.handling'), description: t('settings.handling.desc'), keywords: 'drafts review comment handling harmful language' },
       { id: 'calibration', title: t('settings.calibration.title'), description: t('settings.calibration.desc'), keywords: 'sensitivity threshold strict balanced relaxed calibration false positives' },
+      { id: 'keywords', title: t('settings.keywords.title'), description: t('settings.keywords.desc'), keywords: 'mute allow block custom words phrases slurs keyword rules' },
       { id: 'models', title: t('models.title'), description: t('models.desc'), keywords: 'model download refresh delete hugging face consensus detection' },
     ],
     []
@@ -76,6 +78,7 @@ const SettingsPage: React.FC = () => {
   const showPlatforms = isVisible('platforms');
   const showHandling = isVisible('handling');
   const showCalibration = isVisible('calibration');
+  const showKeywords = isVisible('keywords');
   const showTryIt = isVisible('tryIt');
   const showModels = isVisible('models');
 
@@ -220,6 +223,15 @@ const SettingsPage: React.FC = () => {
             <h2 className="text-lg font-semibold text-gray-800 mb-1">{t('settings.calibration.title')}</h2>
             <p className="text-sm text-gray-500 mb-4">{t('settings.calibration.desc')}</p>
             <CalibrationPanel />
+          </section>
+          )}
+
+          {/* Custom Keyword Rules section */}
+          {showKeywords && (
+          <section data-testid="keywords-section">
+            <h2 className="text-lg font-semibold text-gray-800 mb-1">{t('settings.keywords.title')}</h2>
+            <p className="text-sm text-gray-500 mb-4">{t('settings.keywords.desc')}</p>
+            <KeywordRulesPanel />
           </section>
           )}
 
