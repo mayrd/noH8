@@ -17,6 +17,11 @@ import { MSG } from '../shared/messages';
 import { recordFlaggedComment } from '../sidepanel/flagStore';
 import { asUiDocument, asUiElement, asUiWindow } from '../shared/domBridge';
 import { queryOne } from './adapters/selectorStrategy';
+import {
+  watchSpaNavigation,
+  watchComposerFocus,
+  removeDraftReviewButtons,
+} from './spaLifecycle';
 
 const PLATFORMS: Platform[] = ['youtube', 'instagram', 'facebook', 'tiktok'];
 const commentElementMap = new Map<string, UiElement>();
@@ -223,11 +228,44 @@ function start(): void {
           }
         );
 
+        const scanComposers = (): void => {
+          if (!settingsStore.getState().reviewOwnCommentDrafts) return;
+          for (const composer of adapter.extractComposers()) decorateComposer(composer);
+        };
+
         // L3: decorate composers already rendered at boot (adapter-scoped
         // discovery — no global querySelector, no hard-coded selectors).
-        if (settingsStore.getState().reviewOwnCommentDrafts) {
-          for (const composer of adapter.extractComposers()) decorateComposer(composer);
+        scanComposers();
+
+        // Clicking into a lazily-hydrated composer (e.g. YouTube's placeholder
+        // expanding into `ytd-commentbox`) fires `focusin` even when the
+        // hydration happens inside an open shadow root.
+        if (typeof document !== 'undefined') {
+          watchComposerFocus(document, scanComposers);
         }
+
+        // SPA route transitions (YouTube `yt-navigate-finish`, `popstate`,
+        // `hashchange`) clear stale comment references and trigger a fresh
+        // composer scan on the new view.
+        if (typeof window !== 'undefined') {
+          watchSpaNavigation(window, () => {
+            commentElementMap.clear();
+            scanComposers();
+          });
+        }
+
+        // React immediately when the user toggles `reviewOwnCommentDrafts` in
+        // Settings without requiring a page reload.
+        settingsStore.subscribe(
+          (state) => state.reviewOwnCommentDrafts,
+          (enabledDrafts) => {
+            if (enabledDrafts) {
+              scanComposers();
+            } else if (typeof document !== 'undefined') {
+              removeDraftReviewButtons(document);
+            }
+          }
+        );
       }
     })
     .catch((error) => {

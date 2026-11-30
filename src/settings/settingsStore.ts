@@ -88,22 +88,37 @@ export const useSettingsStore = (): SettingsState => useStore(settingsStore);
 // unused across the codebase, and store teardown is handled by the runtime.
 export const { getState, setState, subscribe } = settingsStore;
 
+let storageSyncRegistered = false;
+
+function applyStoredSettings(stored: SettingsStorage | undefined): void {
+  if (!stored) return;
+  const next: Partial<SettingsState> = {};
+  if (stored.enabledPlatforms) {
+    next.enabledPlatforms = stored.enabledPlatforms;
+  }
+  if (typeof stored.reviewOwnCommentDrafts === 'boolean') {
+    next.reviewOwnCommentDrafts = stored.reviewOwnCommentDrafts;
+  }
+  if (Object.keys(next).length > 0) {
+    settingsStore.setState(next);
+  }
+}
+
 // Helper to initialize store from storage (called once on app load)
-export async function initSettingsStore() {
+export async function initSettingsStore(): Promise<void> {
   if (typeof chrome !== 'undefined' && chrome.storage) {
     chrome.storage.sync.get(STORAGE_KEY, (result) => {
-      const stored = result[STORAGE_KEY] as SettingsStorage | undefined;
-      if (!stored) return;
-      const next: Partial<SettingsState> = {};
-      if (stored.enabledPlatforms) {
-        next.enabledPlatforms = stored.enabledPlatforms;
-      }
-      if (typeof stored.reviewOwnCommentDrafts === 'boolean') {
-        next.reviewOwnCommentDrafts = stored.reviewOwnCommentDrafts;
-      }
-      if (Object.keys(next).length > 0) {
-        settingsStore.setState(next);
-      }
+      applyStoredSettings(result[STORAGE_KEY] as SettingsStorage | undefined);
     });
+
+    if (!storageSyncRegistered && chrome.storage.onChanged?.addListener) {
+      storageSyncRegistered = true;
+      chrome.storage.onChanged.addListener((changes, areaName) => {
+        if (areaName !== 'sync') return;
+        const change = changes[STORAGE_KEY];
+        if (!change) return;
+        applyStoredSettings(change.newValue as SettingsStorage | undefined);
+      });
+    }
   }
 }

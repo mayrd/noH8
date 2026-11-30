@@ -152,6 +152,34 @@ export function renderDraftReviewButton(options: DraftReviewOptions): void {
     textarea.appendChild(button);
   }
 
+  // Live pre-post check while typing: after the user pauses for 600ms, run
+  // analysis silently and update the button's flagged outline / aria-label
+  // without popping open the modal unexpectedly.
+  let liveTimer: ReturnType<typeof setTimeout> | null = null;
+  let liveRequestSeq = 0;
+  textarea.addEventListener?.('input', () => {
+    const currentRaw = textarea.value ?? textarea.innerText ?? textarea.textContent ?? '';
+    const currentText = currentRaw.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+    if (liveTimer !== null) clearTimeout(liveTimer);
+    if (!currentText) {
+      liveRequestSeq += 1;
+      setDraftFlaggedState(button, author, false);
+      return;
+    }
+    clearEmptyDraftNote(textarea);
+    const seq = ++liveRequestSeq;
+    liveTimer = setTimeout(() => {
+      liveTimer = null;
+      const draftId = `draft-${platform}`;
+      void analyze({ id: draftId, text: currentText }).then((analysis) => {
+        if (seq !== liveRequestSeq) return;
+        setDraftFlaggedState(button, author, analysis.isHateSpeech);
+      }).catch(() => {
+        // Ignore transient live-check failures; explicit click will retry.
+      });
+    }, 600);
+  });
+
   button.addEventListener?.('click', async () => {
     // Read the current draft text: real <textarea> uses `.value`, while
     // Lexical/Draft.js contenteditable editors expose `.innerText` /

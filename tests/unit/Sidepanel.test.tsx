@@ -87,21 +87,21 @@ describe('Sidepanel Component', () => {
     });
   });
 
-  test('renders header with NoH8 title and empty state when no comments flagged', () => {
+  test('renders header with NoH8 title and empty state when no comments flagged', async () => {
     render(<Sidepanel />);
 
-    expect(screen.getByText('NoH8')).toBeInTheDocument();
+    expect(await screen.findByText('NoH8')).toBeInTheDocument();
     expect(screen.getByText(/dashboard/i)).toBeInTheDocument();
     expect(screen.getByText(/no flagged comments/i)).toBeInTheDocument();
   });
 
-  test('renders flagged comment card with author, text, issues, and confidence score', () => {
+  test('renders flagged comment card with author, text, issues, and confidence score', async () => {
     setupMockChrome(undefined, [sampleComment]);
     useFlagStore.setState({ comments: [sampleComment] });
 
     render(<Sidepanel />);
 
-    expect(screen.getByText('ToxicUser')).toBeInTheDocument();
+    expect(await screen.findByText('ToxicUser')).toBeInTheDocument();
     expect(screen.getByText(/Go away and do not come back/)).toBeInTheDocument();
     expect(screen.getByText(/92%/)).toBeInTheDocument();
     expect(screen.getAllByText('Hate Speech').length).toBeGreaterThanOrEqual(1);
@@ -148,11 +148,11 @@ describe('Sidepanel Component', () => {
     render(<Sidepanel />);
 
     const clearButton = screen.getByRole('button', { name: /clear/i });
-    await act(async () => {
-      await user.click(clearButton);
-    });
+    await user.click(clearButton);
 
-    expect(useFlagStore.getState().comments).toHaveLength(0);
+    await waitFor(() => {
+      expect(useFlagStore.getState().comments).toHaveLength(0);
+    });
   });
 
   test('clicking "Dismiss" removes the flag and persists the dismissal', async () => {
@@ -163,11 +163,11 @@ describe('Sidepanel Component', () => {
     render(<Sidepanel />);
 
     const dismissButton = screen.getByRole('button', { name: /dismiss/i });
-    await act(async () => {
-      await user.click(dismissButton);
-    });
+    await user.click(dismissButton);
 
-    expect(useFlagStore.getState().comments).toHaveLength(0);
+    await waitFor(() => {
+      expect(useFlagStore.getState().comments).toHaveLength(0);
+    });
     expect(screen.getByText(/no flagged comments/i)).toBeInTheDocument();
   });
 
