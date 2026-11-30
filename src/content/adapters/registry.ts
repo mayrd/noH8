@@ -4,7 +4,7 @@ import type { BaseAdapter } from './baseAdapter';
 type AdapterModule = { default: new () => BaseAdapter };
 
 // Vite's import.meta.glob returns a map of file paths to import functions
-const adapters = import.meta.glob<AdapterModule>('./*.ts', { eager: false });
+const adapters = import.meta.glob<AdapterModule>('./*Adapter.ts', { eager: false });
 
 export async function getEnabledAdapters(platforms: string[]): Promise<BaseAdapter[]> {
   const enabledAdapters: BaseAdapter[] = [];
