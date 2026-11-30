@@ -1,0 +1,41 @@
+<main id="comments">
+  <ytd-commentbox id="main-composer">
+    <div id="contenteditable-textarea">
+      <div
+        id="contenteditable-root"
+        contenteditable="true"
+        aria-label="Add a comment..."
+      ></div>
+    </div>
+  </ytd-commentbox>
+
+  <ytd-comment-thread-renderer>
+    <ytd-comment-view-model>
+      <template data-shadow="open">
+        <div id="body">
+          <a id="author-text">@yt_parent</a>
+          <span id="content-text">Great breakdown of the topic!</span>
+          <div id="toolbar">
+            <button id="like-button" type="button">Like</button>
+            <button id="reply-button" type="button">Reply</button>
+          </div>
+        </div>
+      </template>
+    </ytd-comment-view-model>
+
+    <div id="replies">
+      <ytd-comment-view-model>
+        <template data-shadow="open">
+          <div id="body">
+            <a id="author-text">@yt_reply</a>
+            <span id="content-text">You are an idiot and everyone hates you</span>
+            <div id="toolbar">
+              <button id="like-button" type="button">Like</button>
+              <button id="reply-button" type="button">Reply</button>
+            </div>
+          </div>
+        </template>
+      </ytd-comment-view-model>
+    </div>
+  </ytd-comment-thread-renderer>
+</main>
