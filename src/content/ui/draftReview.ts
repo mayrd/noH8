@@ -214,6 +214,7 @@ export function renderDraftReviewButton(options: DraftReviewOptions): void {
       analysis,
       windowRef,
       trigger: button,
+      isDraft: true,
       // L3: a flagged draft carries a pre-post warning banner in the modal.
       draftWarning: analysis.isHateSpeech ? t('draftReview.flaggedTitle') : undefined,
     });

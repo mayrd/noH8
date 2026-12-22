@@ -268,4 +268,58 @@ describe('renderDraftReviewButton (L3 empty + flagged state)', () => {
     );
     expect(parent.findByData('noh8DraftEmpty')).toBeNull();
   });
+
+  test('clean draft modal omits the Report button', async () => {
+    const doc = makeDoc();
+    const parent = new FakeEl('div');
+    const textarea = new FakeEl('textarea');
+    textarea.value = 'have a wonderful day';
+    parent.appendChild(textarea);
+
+    ANALYZE.mockResolvedValue(
+      analyzeCommentText({ id: 'draft-clean', text: 'have a wonderful day' })
+    );
+
+    renderDraftReviewButton({
+      textarea: textarea as never,
+      platform: 'youtube',
+      doc,
+      analyze: ANALYZE,
+    });
+
+    parent.findByData('noh8DraftRainbow')!.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const overlay = (doc.body as unknown as FakeEl).findByData('noh8ModalOverlay')!;
+    expect(overlay).not.toBeNull();
+    expect(overlay.findByData('noh8Report')).toBeNull();
+    expect(overlay.joinedText()).not.toContain('Report on');
+  });
+
+  test('flagged draft modal omits the Report button', async () => {
+    const doc = makeDoc();
+    const parent = new FakeEl('div');
+    const textarea = new FakeEl('textarea');
+    textarea.value = 'nazis like you should be exterminated';
+    parent.appendChild(textarea);
+
+    ANALYZE.mockResolvedValue(
+      analyzeCommentText({ id: 'draft-flagged', text: 'nazis like you should be exterminated' })
+    );
+
+    renderDraftReviewButton({
+      textarea: textarea as never,
+      platform: 'youtube',
+      doc,
+      analyze: ANALYZE,
+    });
+
+    parent.findByData('noh8DraftRainbow')!.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const overlay = (doc.body as unknown as FakeEl).findByData('noh8ModalOverlay')!;
+    expect(overlay.findByData('noh8DraftWarning')).not.toBeNull();
+    expect(overlay.findByData('noh8Report')).toBeNull();
+    expect(overlay.joinedText()).not.toContain('Report on');
+  });
 });

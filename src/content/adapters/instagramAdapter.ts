@@ -68,11 +68,25 @@ const AUTHOR_SELECTOR =
   'a[href^="/"], a[href^="https://www.instagram.com/"], span[dir="auto"]';
 
 /**
- * Instagram labels each comment's heart/like button with a localized
- * `aria-label` (e.g. "Like" / "Unlike" in English).
+ * Instagram renders each comment's heart/like control either as a labelled
+ * `<button>` / `[role="button"]` or (in modern web builds) as an unlabelled
+ * `[role="button"]` wrapping a 12×12 `<svg>` with a localized `aria-label`
+ * (e.g. "Like"/"Unlike" in English, "Gefällt mir" in German). Trying direct
+ * button labels first, then `:has(svg[...])` variants, and finally the
+ * locale-independent 12px heart SVG keeps anchoring reliable across locales.
  */
-const HEART_BUTTON_SELECTOR =
-  'button[aria-label*="like" i], [role="button"][aria-label*="like" i]';
+const HEART_BUTTON_SELECTOR = [
+  'button[aria-label*="like" i]',
+  '[role="button"][aria-label*="like" i]',
+  'button:has(svg[aria-label*="like" i])',
+  '[role="button"]:has(svg[aria-label*="like" i])',
+  'button[aria-label*="gefällt mir" i]',
+  '[role="button"][aria-label*="gefällt mir" i]',
+  'button:has(svg[aria-label*="gefällt mir" i])',
+  '[role="button"]:has(svg[aria-label*="gefällt mir" i])',
+  'button:has(svg[height="12"])',
+  '[role="button"]:has(svg[height="12"])',
+].join(', ');
 
 /**
  * Selector for the comment composer. Scoped to comment placeholders/aria-labels

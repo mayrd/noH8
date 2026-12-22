@@ -56,6 +56,12 @@ export interface ModalOptions {
    * regular comment analyses.
    */
   draftWarning?: string;
+  /**
+   * True when the modal is reviewing the user's own unpublished comment
+   * draft. Omits the "Report on <Platform>" action and adjusts the footer
+   * note accordingly.
+   */
+  isDraft?: boolean;
 }
 
 export interface DraftReviewOptions {

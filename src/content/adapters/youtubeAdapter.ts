@@ -140,8 +140,14 @@ export default class YouTubeAdapter extends BaseAdapter {
   }
 
   private resolveId(item: ElementLike, author: string, text: string): string {
-    const attr = item.getAttribute?.('id') || item.getAttribute?.('data-comment-id');
-    if (attr) return attr;
+    // Do NOT use the HTML `id` attribute: YouTube's Polymer/Lit templates stamp
+    // a static `id="comment"` (or `id="reply"`) on every `ytd-comment-view-model`
+    // and `ytd-comment-renderer`, which collapsed every comment on a video into
+    // one ID so `observe()` skipped all comments after the first.
+    const dataCommentId = item.getAttribute?.('data-comment-id');
+    if (dataCommentId) {
+      return uniqueCommentId(dataCommentId, item, this.commentElements);
+    }
     return uniqueCommentId(`youtube-${djb2Hash(author + text)}`, item, this.commentElements);
   }
 

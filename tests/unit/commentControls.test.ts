@@ -138,6 +138,61 @@ describe('renderCommentControls (Instagram heart-button placement)', () => {
       .filter((b) => b.dataset['noh8Rainbow'] === 'true');
     expect(rainbowButtons).toHaveLength(1);
   });
+
+  test('uses compact transparent styling when anchored on Instagram', () => {
+    const container = new FakeEl('li');
+    const actionsRow = new FakeEl('div');
+    const heartButton = new FakeEl('button');
+    actionsRow.appendChild(heartButton);
+    container.appendChild(actionsRow);
+    container.querySelector = vi.fn((sel: string) =>
+      sel === HEART_SELECTOR ? heartButton : null
+    );
+
+    const doc = makeDoc();
+    renderCommentControls({
+      container: container as never,
+      comment: COMMENT,
+      analysis: analyzeCommentText(COMMENT),
+      doc,
+      heartButtonSelector: HEART_SELECTOR,
+    });
+
+    const rainbow = container.findByData('noh8Rainbow')!;
+    expect(rainbow.style['width']).toBe('16px');
+    expect(rainbow.style['height']).toBe('16px');
+    expect(rainbow.style['fontSize']).toBe('12px');
+    expect(rainbow.style['lineHeight']).toBe('1');
+    expect(rainbow.style['background']).toBe('transparent');
+    expect(rainbow.style['boxShadow']).toBe('none');
+    expect(rainbow.style['margin']).toBe('2px');
+    expect(rainbow.style['flexShrink']).toBe('0');
+  });
+
+  test('uses compact transparent styling on Instagram fallback when heart button is absent', () => {
+    const container = new FakeEl('li');
+    container.querySelector = vi.fn(() => null);
+
+    const doc = makeDoc();
+    renderCommentControls({
+      container: container as never,
+      comment: COMMENT,
+      analysis: analyzeCommentText(COMMENT),
+      doc,
+      heartButtonSelector: HEART_SELECTOR,
+    });
+
+    const rainbow = container.findByData('noh8Rainbow')!;
+    expect(container.children.includes(rainbow)).toBe(true);
+    expect(rainbow.style['width']).toBe('16px');
+    expect(rainbow.style['height']).toBe('16px');
+    expect(rainbow.style['fontSize']).toBe('12px');
+    expect(rainbow.style['lineHeight']).toBe('1');
+    expect(rainbow.style['background']).toBe('transparent');
+    expect(rainbow.style['boxShadow']).toBe('none');
+    expect(rainbow.style['margin']).toBe('2px');
+    expect(rainbow.style['flexShrink']).toBe('0');
+  });
 });
 
 describe('createRainbowButton', () => {
