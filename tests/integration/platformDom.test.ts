@@ -24,30 +24,43 @@ describe('Real-DOM platform fixture integration', () => {
     expect(document.querySelectorAll('#content-text').length).toBe(0);
 
     const adapter = new YouTubeAdapter();
-    const comments = adapter.extractComments();
-    expect(comments).toHaveLength(2);
-    expect(comments[0]).toMatchObject({
+    const observed: Array<{ id: string; author: string; text: string; parentText?: string; depth?: number }> = [];
+    adapter.observe((fresh) => {
+      for (const c of fresh) observed.push(c);
+    });
+    expect(observed).toHaveLength(3);
+    expect(new Set(observed.map((c) => c.id)).size).toBe(3);
+    expect(observed[0]).toMatchObject({
       author: '@yt_parent',
       text: 'Great breakdown of the topic!',
     });
-    expect(comments[1]).toMatchObject({
+    expect(observed[1]).toMatchObject({
       author: '@yt_reply',
       text: 'You are an idiot and everyone hates you',
       parentText: 'Great breakdown of the topic!',
       depth: 1,
     });
+    expect(observed[2]).toMatchObject({
+      author: '@yt_second',
+      text: 'Thanks for sharing this perspective.',
+    });
 
-    // Render rainbow button anchored inside open shadow root next to #reply-button.
+    // Render rainbow button anchored inside open shadow root next to #reply-button for all 3 comments.
     const uiDoc = asUiDocument(document);
     const uiWin = asUiWindow(window);
-    renderCommentControls({
-      container: comments[1].elementRef!,
-      comment: comments[1],
-      analysis: mockAnalyze(comments[1].text),
-      doc: uiDoc,
-      windowRef: uiWin,
-      heartButtonSelector: adapter.commentAnchorSelector,
-    });
+    const comments = adapter.extractComments();
+    expect(comments).toHaveLength(3);
+    for (const comment of comments) {
+      renderCommentControls({
+        container: comment.elementRef!,
+        comment,
+        analysis: mockAnalyze(comment.text),
+        doc: uiDoc,
+        windowRef: uiWin,
+        heartButtonSelector: adapter.commentAnchorSelector,
+      });
+      expect(queryOne(comment.elementRef!, '[data-noh8-rainbow="true"]')).not.toBeNull();
+    }
 
     const rainbowBtn = queryOne(comments[1].elementRef!, '[data-noh8-rainbow="true"]');
     expect(rainbowBtn).not.toBeNull();
@@ -78,12 +91,13 @@ describe('Real-DOM platform fixture integration', () => {
     expect(document.querySelector('[data-noh8-draft-empty="true"]')).not.toBeNull();
     expect(document.querySelector('[data-noh8-modal="true"]')).toBeNull();
 
-    // Typed flagged draft opens modal with pre-post warning banner.
+    // Typed flagged draft opens modal with pre-post warning banner and no Report button.
     const rootComposer = document.querySelector<HTMLElement>('#contenteditable-root')!;
     rootComposer.textContent = 'You are an idiot';
     draftBtn!.click();
     await waitForObserverFlush(20);
     expect(document.querySelector('[data-noh8-draft-warning="true"]')).not.toBeNull();
+    expect(document.querySelector('[data-noh8-report]')).toBeNull();
     expect(draftBtn!.getAttribute('data-noh8-draft-flagged')).toBe('true');
   });
 
@@ -118,6 +132,41 @@ describe('Real-DOM platform fixture integration', () => {
       heartButtonSelector: adapter.commentAnchorSelector,
     });
     expect(document.querySelectorAll('[data-noh8-rainbow="true"]').length).toBe(1);
+  });
+
+  test('Instagram: anchors compact rainbow button after modern localized heart SVG wrapper', () => {
+    document.body.innerHTML = `
+      <ul role="list">
+        <li role="contentinfo" dir="auto">
+          <a href="/de_user/"><span dir="auto">de_user</span></a>
+          <span dir="auto">Sehr cooler Beitrag!</span>
+          <div role="button"><svg aria-label="Gefällt mir" height="12" width="12"></svg></div>
+        </li>
+      </ul>
+    `;
+
+    const adapter = new InstagramAdapter();
+    const comments = adapter.extractComments();
+    expect(comments).toHaveLength(1);
+
+    renderCommentControls({
+      container: comments[0].elementRef!,
+      comment: comments[0],
+      analysis: mockAnalyze(comments[0].text),
+      doc: asUiDocument(document),
+      windowRef: asUiWindow(window),
+      heartButtonSelector: adapter.commentAnchorSelector,
+    });
+
+    const heartWrapper = document.querySelector<HTMLElement>('div[role="button"]')!;
+    const rainbowBtn = document.querySelector<HTMLButtonElement>('[data-noh8-rainbow="true"]')!;
+    expect(rainbowBtn).not.toBeNull();
+    expect(heartWrapper.nextSibling).toBe(rainbowBtn);
+    expect(heartWrapper.contains(rainbowBtn)).toBe(false);
+    expect(rainbowBtn.style.width).toBe('16px');
+    expect(rainbowBtn.style.height).toBe('16px');
+    expect(rainbowBtn.style.fontSize).toBe('12px');
+    expect(rainbowBtn.style.background).toBe('transparent');
   });
 
   test('Facebook: Comet article comments, nested reply, and Lexical ZWS-empty composer', async () => {

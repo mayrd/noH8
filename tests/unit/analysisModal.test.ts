@@ -156,4 +156,36 @@ describe('openAnalysisModal', () => {
     expect(fullText).toContain('5');
   });
 
+  test('omits the report button and shows draft privacy note when isDraft is true', async () => {
+    const doc = makeDoc();
+    const analysis = analyzeCommentText(COMMENT);
+    const { t } = await import('../../src/shared/i18n');
+
+    openAnalysisModal({ doc, comment: COMMENT, analysis, isDraft: true });
+
+    const overlay = (doc.body as unknown as FakeEl).findByData('noh8ModalOverlay')!;
+    expect(overlay.findByData('noh8Report')).toBeNull();
+    const fullText = overlay.joinedText();
+    expect(fullText).not.toContain('Report on');
+    expect(fullText).toContain(t('modal.privacy.noteDraft'));
+  });
+
+  test('omits the report button when draftWarning is provided', async () => {
+    const doc = makeDoc();
+    const analysis = analyzeCommentText(COMMENT);
+    const { t } = await import('../../src/shared/i18n');
+
+    openAnalysisModal({
+      doc,
+      comment: COMMENT,
+      analysis,
+      draftWarning: t('draftReview.flaggedTitle'),
+    });
+
+    const overlay = (doc.body as unknown as FakeEl).findByData('noh8ModalOverlay')!;
+    expect(overlay.findByData('noh8DraftWarning')).not.toBeNull();
+    expect(overlay.findByData('noh8Report')).toBeNull();
+    expect(overlay.joinedText()).not.toContain('Report on');
+    expect(overlay.joinedText()).toContain(t('modal.privacy.noteDraft'));
+  });
 });

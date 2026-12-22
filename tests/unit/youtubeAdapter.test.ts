@@ -427,3 +427,129 @@ describe('YouTubeAdapter selector drift → secondary fallback (L1)', () => {
     warnSpy.mockRestore();
   });
 });
+
+describe('YouTubeAdapter static id="comment" collision regression', () => {
+  test('assigns distinct IDs and emits every comment when all elements share id="comment"', () => {
+    const { Ctor, getCallback } = makeMutationObserverCapturer();
+
+    const makeStaticIdViewModel = (text: string, author: string): TaggedFake => {
+      const textSpan: TaggedFake = {
+        tagName: '#span',
+        querySelectorAll: () => [],
+        querySelector: () => null,
+        getAttribute: () => null,
+        textContent: text,
+      };
+      const anchor: TaggedFake = {
+        tagName: '#a',
+        querySelectorAll: () => [],
+        querySelector: () => null,
+        getAttribute: () => null,
+        textContent: author,
+      };
+      return {
+        tagName: 'ytd-comment-view-model',
+        parentNode: null,
+        querySelectorAll: (sel: string) => (sel === '#content-text' ? [textSpan] : []),
+        querySelector: (sel: string) => (sel === '#author-text' ? anchor : null),
+        getAttribute: (name: string) => (name === 'id' ? 'comment' : null),
+        textContent: '',
+      };
+    };
+
+    const makeThread = (viewModels: TaggedFake[]): TaggedFake => {
+      const thread: TaggedFake = {
+        tagName: 'ytd-comment-thread-renderer',
+        parentNode: null,
+        querySelectorAll: (sel: string) =>
+          sel.includes('ytd-comment-view-model') ? viewModels : [],
+        querySelector: () => null,
+        getAttribute: () => null,
+        textContent: '',
+      };
+      for (const vm of viewModels) vm.parentNode = thread;
+      return thread;
+    };
+
+    const firstTop = makeStaticIdViewModel('First top-level comment', '@alice');
+    const firstReply = makeStaticIdViewModel('Reply to first comment', '@bob');
+    const secondTop = makeStaticIdViewModel('Second top-level comment', '@carol');
+
+    const threads = [makeThread([firstTop, firstReply]), makeThread([secondTop])];
+    const root = {
+      querySelectorAll: vi.fn((sel: string) =>
+        sel.includes('ytd-comment-thread-renderer') ? threads : []
+      ),
+    };
+
+    const adapter = new YouTubeAdapter({
+      root: root as any,
+      MutationObserver: Ctor as any,
+    });
+
+    const extracted = adapter.extractComments();
+    expect(extracted).toHaveLength(3);
+    const extractedIds = extracted.map((c) => c.id);
+    expect(new Set(extractedIds).size).toBe(3);
+    for (const id of extractedIds) {
+      expect(id).not.toBe('comment');
+    }
+    expect(extracted[1].parentId).toBe(extracted[0].id);
+
+    const emitted: string[][] = [];
+    adapter.observe((comments) => emitted.push(comments.map((c) => c.id)));
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0]).toHaveLength(3);
+    expect(new Set(emitted[0]).size).toBe(3);
+
+    // Rescan with no new comments should not double-report.
+    getCallback()!();
+    expect(emitted).toHaveLength(1);
+
+    // Dynamically appending another comment with static id="comment" emits it.
+    const thirdTop = makeStaticIdViewModel('Third top-level comment', '@dave');
+    threads.push(makeThread([thirdTop]));
+    getCallback()!();
+    expect(emitted).toHaveLength(2);
+    expect(emitted[1]).toHaveLength(1);
+    expect(emitted[1][0]).not.toBe('comment');
+    expect(emitted[0]).not.toContain(emitted[1][0]);
+  });
+
+  test('deduplicates repeated data-comment-id values instead of dropping comments', () => {
+    const makeDupAttr = (text: string, author: string): TaggedFake => {
+      const textSpan: TaggedFake = {
+        tagName: '#span',
+        querySelectorAll: () => [],
+        querySelector: () => null,
+        getAttribute: () => null,
+        textContent: text,
+      };
+      const anchor: TaggedFake = {
+        tagName: '#a',
+        querySelectorAll: () => [],
+        querySelector: () => null,
+        getAttribute: () => null,
+        textContent: author,
+      };
+      return {
+        tagName: 'ytd-comment-view-model',
+        parentNode: null,
+        querySelectorAll: (sel: string) => (sel === '#content-text' ? [textSpan] : []),
+        querySelector: (sel: string) => (sel === '#author-text' ? anchor : null),
+        getAttribute: (name: string) => (name === 'data-comment-id' ? 'shared-id' : null),
+        textContent: '',
+      };
+    };
+
+    const a = makeDupAttr('one', '@u1');
+    const b = makeDupAttr('two', '@u2');
+    const root = { querySelectorAll: () => [a, b] };
+    const adapter = new YouTubeAdapter({ root: root as any });
+    const comments = adapter.extractComments();
+
+    expect(comments).toHaveLength(2);
+    expect(comments[0].id).toBe('shared-id');
+    expect(comments[1].id).toBe('shared-id-1');
+  });
+});

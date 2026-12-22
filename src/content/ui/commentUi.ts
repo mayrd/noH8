@@ -147,18 +147,29 @@ export function renderCommentControls(options: CommentControlsOptions): void {
 
   const button = createRainbowButton(doc, comment, analysis, windowRef);
 
-  // Place the button inline in the action row (16px, transparent) when it is
-  // anchored next to Reply/Like, so it sits in the same line; standalone
-  // fallback buttons keep the 28px rainbow-disc styling from creation.
+  // Place the button inline in the action row (transparent, compact) when
+  // anchored next to Reply/Like. Instagram uses an even smaller icon to match
+  // its 12px heart control and also applies that compact styling on fallback
+  // so it never looks like a 28px avatar disc underneath the comment.
   const inlineActionStyle = (): void => {
-    if (button.style) {
+    if (!button.style) return;
+    if (comment.platform === 'instagram') {
       button.style.width = '16px';
       button.style.height = '16px';
-      button.style.fontSize = '14px';
+      button.style.fontSize = '12px';
+      button.style.lineHeight = '1';
       button.style.background = 'transparent';
       button.style.boxShadow = 'none';
-      button.style.margin = '0 0 0 8px';
+      button.style.margin = '2px';
+      button.style.flexShrink = '0';
+      return;
     }
+    button.style.width = '16px';
+    button.style.height = '16px';
+    button.style.fontSize = '14px';
+    button.style.background = 'transparent';
+    button.style.boxShadow = 'none';
+    button.style.margin = '0 0 0 8px';
   };
 
   if (heartButtonSelector) {
@@ -214,6 +225,7 @@ export function renderCommentControls(options: CommentControlsOptions): void {
 
   // Default: append to the comment container.
   try {
+    if (comment.platform === 'instagram') inlineActionStyle();
     container.appendChild?.(button);
     markRendered();
     attachLiveHolder(button, analysis);

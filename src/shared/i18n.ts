@@ -40,6 +40,8 @@ export const en = {
   'modal.issue.bullet': '• {label}',
   'modal.privacy.note':
     'This analysis ran 100% locally in your browser. For context on the sensitive words involved, tap {report}.',
+  'modal.privacy.noteDraft':
+    'This analysis ran 100% locally in your browser. Nothing is sent to a server.',
 
   // Sidepanel dashboard
   'sidepanel.dashboard': 'Dashboard',

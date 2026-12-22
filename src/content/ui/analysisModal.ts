@@ -15,6 +15,7 @@ import {
   renderConsensusSection,
   renderIssuesSection,
   renderReportSection,
+  renderDraftPrivacyNote,
 } from './analysisModalSections';
 
 /**
@@ -46,7 +47,7 @@ export function closeModal(overlay: UiElement, trigger?: UiElement): void {
  * `trigger` on any close path.
  */
 export function openAnalysisModal(options: ModalOptions): UiElement {
-  const { doc, comment, analysis, trigger, clipboard, draftWarning } = options;
+  const { doc, comment, analysis, trigger, clipboard, draftWarning, isDraft } = options;
 
   const overlay = doc.createElement('div');
   overlay.setAttribute?.('data-noh8-modal-overlay', 'true');
@@ -138,7 +139,11 @@ export function openAnalysisModal(options: ModalOptions): UiElement {
   renderHateSpeechSection(doc, card, analysis);
   renderConsensusSection(doc, card, analysis);
   renderIssuesSection(doc, card, analysis);
-  renderReportSection(doc, card, comment, analysis, clipboard);
+  if (isDraft || draftWarning) {
+    renderDraftPrivacyNote(doc, card);
+  } else {
+    renderReportSection(doc, card, comment, analysis, clipboard);
+  }
 
   // Close when clicking the backdrop.
   overlay.addEventListener?.('click', (event) => {

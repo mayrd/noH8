@@ -221,3 +221,11 @@ export function renderReportSection(
   styles(note, { color: '#888', fontSize: '12px', marginTop: '10px' });
   append(card, note);
 }
+
+/** Render the privacy footer for own-draft reviews (no report button). */
+export function renderDraftPrivacyNote(doc: UiDocument, card: UiElement): void {
+  const note = doc.createElement('div');
+  note.textContent = t('modal.privacy.noteDraft');
+  styles(note, { color: '#888', fontSize: '12px', marginTop: '14px' });
+  append(card, note);
+}
